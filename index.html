@@ -1,0 +1,1055 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dynamic Music Discovery Ultimate (Turbo)</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom font import for a cleaner, modern look */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0c101c; /* Deep Space Blue */
+        }
+        /* Gradient Button Base */
+        .btn-primary {
+            background: linear-gradient(135deg, #8b5cf6, #c026d3);
+            transition: all 0.2s ease-in-out;
+        }
+        .btn-primary:hover {
+            background: linear-gradient(135deg, #a78bfa, #d946ef);
+            box-shadow: 0 4px 15px rgba(147, 51, 234, 0.4);
+            transform: scale(1.02);
+        }
+        .btn-primary:active {
+            transform: scale(0.98);
+        }
+        /* Custom file input appearance */
+        .custom-file-input {
+            opacity: 0;
+            width: 0.1px;
+            height: 0.1px;
+            position: absolute;
+            overflow: hidden;
+            z-index: -1;
+        }
+        .file-label {
+            cursor: pointer;
+        }
+        /* Hidden element for TensorFlow.js */
+        #img-placeholder { display: none; }
+        /* Audio player styling */
+        .track-audio {
+            filter: hue-rotate(270deg) saturate(150%); /* Purple hue for controls */
+            border-radius: 8px;
+        }
+        /* Active Tab Styling */
+        .tab-active {
+            background: linear-gradient(90deg, #8b5cf6, #c026d3) !important;
+            color: white !important;
+            box-shadow: 0 4px 10px rgba(192, 38, 211, 0.5);
+        }
+    </style>
+    <!-- TensorFlow.js and MobileNet Imports for Client-Side AI -->
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.10.0/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1"></script>
+</head>
+<body class="min-h-screen p-4 md:p-8">
+
+    <div id="app" class="max-w-6xl mx-auto bg-gray-900 shadow-2xl rounded-2xl p-6 md:p-12 border-4 border-purple-700/50">
+        <header class="text-center mb-10">
+            <h1 class="text-5xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-pink-500">
+                🚀 Muzicalz Discovery Pro
+            </h1>
+            <p class="text-gray-400 mt-3 text-lg">Your ultimate platform for mood-based music discovery.</p>
+        </header>
+
+        <!-- Configuration Panel -->
+        <div class="mb-8 p-6 bg-gray-800 rounded-xl shadow-xl">
+            <h2 class="text-2xl font-bold text-white mb-4 border-b border-gray-700 pb-3">1. Region & Genre Filter</h2>
+            
+            <div class="mb-4">
+                <select
+                    id="genre-select"
+                    class="w-full p-3 bg-gray-700 text-white border border-purple-500 rounded-xl shadow-inner focus:ring-pink-500 focus:border-pink-500 transition duration-150"
+                >
+                    <option value="all" data-country="">All/Global (Default)</option>
+                    <option value="us" data-country="us">Hollywood/US Music</option>
+                    <option value="in" data-country="in">Indian Music (Hindi/Tamil/Telugu)</option>
+                    <option value="uk" data-country="gb">UK Pop/Rock</option>
+                    <option value="jp" data-country="jp">Japanese Music (J-Pop, Anime)</option>
+                    <option value="kr" data-country="kr">Korean Music (K-Pop)</option>
+                    <option value="nonlyrical" data-country="">Non Lyrical (Viral Reels/Background)</option>
+                </select>
+                <p class="text-xs text-gray-400 mt-2">Applies regional filtering to search results and enhances AI keywords.</p>
+            </div>
+        </div>
+        
+        <!-- Personalized Taste Input (New Section) -->
+        <div class="mb-8 p-6 bg-gray-800 rounded-xl shadow-xl border-2 border-dashed border-yellow-500/50">
+            <h2 class="text-2xl font-bold text-yellow-400 mb-4 border-b border-gray-700 pb-3">2. Personalized Taste Input (Simulated Spotify)</h2>
+            <div class="flex flex-col gap-4">
+                <input
+                    type="text"
+                    id="taste-input"
+                    placeholder="Enter 3-5 keywords: (e.g., Arijit Singh, Pop, Lo-Fi, Sufi)"
+                    class="flex-grow p-4 bg-gray-700 text-white placeholder-gray-400 border border-gray-600 rounded-xl focus:ring-yellow-500 focus:border-yellow-500 shadow-md transition duration-150"
+                >
+                <p class="text-xs text-gray-400">These keywords will be combined with the image mood to personalize your recommendations.</p>
+            </div>
+        </div>
+
+        <!-- Screen Selector (Tabs) -->
+        <div class="flex space-x-4 mb-8">
+            <button id="tab-keyword" onclick="switchScreen('keyword')" class="flex-1 py-3 px-6 rounded-lg font-bold text-lg transition duration-200 bg-gray-700 text-white/80 hover:bg-gray-600">
+                3. Keyword Search
+            </button>
+            <button id="tab-ai" onclick="switchScreen('ai')" class="flex-1 py-3 px-6 rounded-lg font-bold text-lg transition duration-200 bg-gray-700 text-white/80 hover:bg-gray-600">
+                4. AI Mood Match
+            </button>
+        </div>
+
+        <!-- Keyword Search Screen -->
+        <div id="keyword-screen" class="hidden">
+            <div class="p-6 bg-gray-800 rounded-xl shadow-xl">
+                <h2 class="text-2xl font-bold text-purple-400 mb-4 border-b border-gray-700 pb-3">Search by Text</h2>
+                <div class="flex flex-col gap-4">
+                    <input
+                        type="text"
+                        id="search-input"
+                        placeholder="Song, artist, or mood (e.g., 'ambient lo-fi')"
+                        class="flex-grow p-4 bg-gray-700 text-white placeholder-gray-400 border border-gray-600 rounded-xl focus:ring-pink-500 focus:border-pink-500 shadow-md transition duration-150"
+                    >
+                    <button
+                        id="search-button"
+                        class="btn-primary text-white font-bold py-3 px-6 rounded-xl shadow-lg disabled:opacity-50"
+                    >
+                        Search Tracks
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- AI Mood Match Screen -->
+        <div id="ai-screen" class="hidden">
+            <div class="p-6 bg-gray-800 rounded-xl shadow-xl border-2 border-dashed border-green-500/50">
+                <h2 class="text-2xl font-bold text-green-400 mb-4 border-b border-gray-700 pb-3">Search by Image Vibe</h2>
+                <div class="flex flex-col gap-4 items-center">
+                    <input type="file" id="image-input" accept="image/*" class="custom-file-input">
+                    
+                    <label for="image-input" id="file-label" class="file-label w-full text-center p-4 bg-gray-700 text-green-400 border border-green-500 rounded-xl shadow-lg transition duration-150 hover:bg-gray-700/70">
+                        Upload Image
+                    </label>
+
+                    <button
+                        id="recommend-button"
+                        class="bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-6 rounded-xl shadow-lg transition duration-200 ease-in-out transform hover:scale-[1.02] active:scale-100 disabled:opacity-50"
+                        disabled
+                    >
+                        Analyze & Recommend
+                    </button>
+                    <p id="image-status" class="text-sm text-gray-400 text-center">Loading AI model...</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Status and Results -->
+        <div id="status-message" class="text-center text-xl font-semibold text-purple-400 min-h-[50px] pt-2 mb-8">
+            Start your music exploration!
+        </div>
+
+        <div id="results-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+            <!-- Results will be dynamically injected here -->
+        </div>
+
+        <!-- Hidden Image Placeholder (Not used in new logic but kept for safety) -->
+        <img id="img-placeholder" style="display: none;">
+    </div>
+
+    <script type="module">
+        // --- FIREBASE SETUP (MANDATORY FOR CANVAS ENVIRONMENT) ---
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { 
+            getFirestore, 
+            setLogLevel
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Global variables provided by the Canvas environment
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+        
+        let db, auth, userId = null;
+        let isAuthReady = false;
+        
+        // GLOBAL Playback control
+        let currentlyPlayingAudio = null;
+        
+        // --- SCREEN STATE MANAGEMENT ---
+        let currentScreen = 'keyword'; // Default screen
+        
+        window.switchScreen = function(screenName) {
+            currentScreen = screenName;
+            document.getElementById('keyword-screen').classList.toggle('hidden', screenName !== 'keyword');
+            document.getElementById('ai-screen').classList.toggle('hidden', screenName !== 'ai');
+
+            document.getElementById('tab-keyword').classList.toggle('tab-active', screenName === 'keyword');
+            document.getElementById('tab-ai').classList.toggle('tab-active', screenName === 'ai');
+
+            // Clear status and previous results when switching modes
+            statusMessage.textContent = screenName === 'keyword' ? "Enter keywords to search." : "Upload an image to start AI analysis.";
+            resultsContainer.innerHTML = '';
+            pauseCurrentTrack();
+        }
+
+        // --- GEMINI API Setup ---
+        const apiKey = ""; // API Key is empty string as per instructions
+        const geminiApiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+
+        // 1. Firebase Initialization
+        if (Object.keys(firebaseConfig).length > 0) {
+            const app = initializeApp(firebaseConfig);
+            db = getFirestore(app);
+            auth = getAuth(app);
+            setLogLevel('Debug');
+            
+            // 2. Auth State Listener
+            onAuthStateChanged(auth, async (user) => {
+                isAuthReady = true;
+                
+                if (user) {
+                    userId = user.uid;
+                    console.log("Firebase Auth Ready. User ID:", userId);
+                } else {
+                    // Sign in if token is missing (anonymous sign-in)
+                    if (isAuthReady && !initialAuthToken) {
+                         try {
+                            await signInAnonymously(auth);
+                         } catch (err) {
+                            console.error("Anonymous sign-in failed:", err);
+                         }
+                    } else if (user === null && !initialAuthToken) {
+                        // User might be logged out, or auth state is pending after manual sign-in failed
+                        userId = null;
+                    }
+                }
+            });
+
+            // 3. Initial Sign In Attempt
+            const signIn = async () => {
+                try {
+                    if (initialAuthToken) {
+                        await signInWithCustomToken(auth, initialAuthToken);
+                    } else {
+                        await signInAnonymously(auth);
+                    }
+                } catch (error) {
+                    console.error("Firebase Auth failed during initial sign-in:", error);
+                }
+            };
+            signIn();
+        }
+
+
+        // --- CLIENT-SIDE AI SETUP (TensorFlow.js) ---
+        let model;
+
+        async function loadModel() {
+            try {
+                imageStatus.textContent = "Loading AI model (1/2)...";
+                // Load model but don't block
+                model = await mobilenet.load();
+                imageStatus.textContent = "AI Ready. Select an image.";
+                console.log("TensorFlow.js MobileNet model loaded.");
+                if (imageInput.files.length > 0) {
+                    recommendButton.disabled = false;
+                }
+            } catch (error) {
+                console.error("Failed to load MobileNet model:", error);
+                imageStatus.textContent = "Error loading AI model. Recommendations unavailable.";
+            }
+        }
+        
+        // --- Global element references ---
+        const searchInput = document.getElementById('search-input');
+        const searchButton = document.getElementById('search-button');
+        const imageInput = document.getElementById('image-input');
+        const recommendButton = document.getElementById('recommend-button');
+        const statusMessage = document.getElementById('status-message');
+        const resultsContainer = document.getElementById('results-container');
+        const fileLabel = document.getElementById('file-label');
+        const imageStatus = document.getElementById('image-status');
+        const imgPlaceholder = document.getElementById('img-placeholder'); 
+        const genreSelect = document.getElementById('genre-select'); 
+        const nowPlayingBar = document.getElementById('now-playing-bar');
+        const currentTrackInfo = document.getElementById('current-track-info');
+        const pauseControl = document.getElementById('pause-control');
+        const tasteInput = document.getElementById('taste-input'); 
+        
+        // --- COMPLEX AI MAPPING TABLE (EXPANDED) ---
+        const aiToMusicMap = {
+            // --- NATURE & GEOLOGY ---
+            'alp': 'majestic orchestral soaring epic',
+            'volcano': 'intense cinematic drums percussion heat',
+            'cliff': 'ambient wind spacious drone',
+            'coral reef': 'underwater ambient tropical relaxing',
+            'lakeside': 'peaceful acoustic water sounds',
+            'seashore': 'ocean waves calming piano',
+            'valley': 'folk acoustic country open fields',
+            'geyser': 'experimental electronic bubbling',
+            'acorn': 'playful woodland folk',
+            'mushroom': 'psychedelic rock trippy',
+            'desert': 'middle eastern oud atmospheric desert blues',
+            'jungle': 'tribal drums wild ambient nature',
+            'cave': 'dark reverb ambient echo deep',
+            
+            // --- ANIMALS (DOMESTIC) ---
+            'tabby': 'playful pizzicato strings cute',
+            'persian cat': 'sophisticated classical waltz',
+            'siamese cat': 'mischievous jazz clarinet',
+            'golden retriever': 'upbeat happy acoustic pop',
+            'labrador retriever': 'friendly family rock',
+            'beagle': 'energetic country bluegrass',
+            'german shepherd': 'heroic orchestral brass',
+            'chihuahua': 'fast mariachi upbeat latin',
+            'pomeranian': 'cute j-pop bubbly',
+            'dalmatian': 'playful orchestral march',
+            'pug': 'quirky comedy tuba music',
+            
+            // --- ANIMALS (WILD) ---
+            'lion': 'epic african percussion tribal drums',
+            'tiger': 'suspenseful jungle rhythms intense',
+            'cheetah': 'fast tempo techno running music',
+            'bear': 'heavy doom metal slow imposing',
+            'polar bear': 'ambient ice cold soundscape',
+            'zebra': 'afrobeat rhythmic funk',
+            'elephant': 'slow heavy brass marching',
+            'monkey': 'playful jungle chaotic percussion',
+            'gorilla': 'intense primal drums cinematic',
+            'panda': 'chinese bamboo flute relaxing',
+            'sloth': 'downtempo slow lo-fi beats',
+            'eagle': 'soaring electric guitar solo freedom',
+            'ostrich': 'quirky comedy cartoon music',
+            'penguin': 'orchestral march happy feet',
+            'fox': 'mysterious indie folk acoustic',
+            'wolf': 'haunting nordic folk vocal',
+
+            // --- AQUATIC & BIRDS ---
+            'goldfish': 'calm debussy piano water',
+            'great white shark': 'jaws theme suspense horror',
+            'hammerhead': 'dark ambient deep sea',
+            'stingray': 'smooth electronic gliding',
+            'jellyfish': 'ethereal ambient floating synthesizer',
+            'flamingo': 'tropical lounge exotica',
+            'peacock': 'majestic royal fanfare classical',
+            'swan': 'tchaikovsky ballet classical elegant',
+            'hummingbird': 'fast flute flight of bumblebee',
+            'parrot': 'tropical salsa party latin',
+            
+            // --- VEHICLES & TRANSPORT ---
+            'sports car': 'high energy synthwave driving 80s',
+            'racer': 'eurobeat drift phonk aggressive',
+            'minivan': 'classic rock road trip dad rock',
+            'police van': 'action movie chase themes',
+            'ambulance': 'urgent electronic siren beats',
+            'fire engine': 'heroic brass energetic',
+            'school bus': 'happy kids pop upbeat',
+            'mountain bike': 'extreme sports punk rock',
+            'bicycle-built-for-two': 'romantic french accordion waltz',
+            'steam locomotive': 'blues harmonica train rhythm',
+            'bullet train': 'futuristic techno fast trance',
+            'airliner': 'brian eno airport ambient',
+            'warplane': 'top gun anthem rock heavy',
+            'space shuttle': 'epic sci-fi orchestral space',
+            'gondola': 'italian opera venice romance',
+            'canoe': 'native flute peaceful river',
+            'container ship': 'industrial heavy drone metal',
+            'forklift': 'industrial techno repetitive',
+            'tractor': 'country farming acoustic guitar',
+
+            // --- MUSICAL INSTRUMENTS ---
+            'acoustic guitar': 'acoustic guitar solo instrumental',
+            'electric guitar': 'classic rock guitar hero',
+            'banjo': 'bluegrass folk country energetic',
+            'cello': 'emotional sad cello solo',
+            'violin': 'virtuoso violin classical concerto',
+            'harp': 'dreamy angelic harp music',
+            'grand piano': 'classical piano sonata',
+            'upright': 'ragtime honky tonk piano',
+            'saxophone': 'smooth jazz sexy saxophone',
+            'trumpet': 'miles davis cool jazz',
+            'trombone': 'ska punk brass section',
+            'accordion': 'french cafe paris musette',
+            'flute': 'celtic folk flute ethereal',
+            'drum': 'rock drum solo percussion',
+            'maraca': 'salsa latin dance party',
+            'oboe': 'melancholy classical orchestral',
+
+            // --- HOUSEHOLD & INDOOR ---
+            'abacus': 'math rock intricate rhythms',
+            'typewriter': 'leroy anderson typewriter song',
+            'computer keyboard': 'synthwave programming music',
+            'mouse': 'digital clicks glitch music',
+            'laptop': 'lo-fi beats for studying',
+            'monitor': 'cyberpunk electronic dark',
+            'television': 'tv static noise vaporwave',
+            'radio': 'vintage radio hits 50s 60s',
+            'cassette player': '80s mixtape pop rock',
+            'ipod': '2000s pop hits nostalgia',
+            'joystick': '8-bit chiptune video game music',
+            'arcade machine': 'retro synth arcade electro',
+            'lampshade': 'cozy jazz lounge warm',
+            'throne': 'medieval royal fanfare court music',
+            'crib': 'lullaby brahms sleep music',
+            'hourglass': 'hans zimmer ticking time theme',
+            'coffepot': 'morning jazz cafe vibes',
+            'toaster': 'playful morning cartoon music',
+            'refrigerator': 'low hum drone ambient',
+            'sewing machine': 'rhythmic industrial minimal',
+
+            // --- CLOTHING & FASHION ---
+            'bikini': 'beach boys surf rock summer',
+            'trench coat': 'film noir jazz detective',
+            'sombrero': 'mariachi trumpet mexican folk',
+            'kimono': 'traditional japanese koto shamisen',
+            'cowboy hat': 'classic country western outlaw',
+            'sunglasses': 'cool funk bass groove',
+            'running shoe': 'workout cardio EDM high bpm',
+            'military uniform': 'military march brass band',
+            'bow tie': 'barbershop quartet a cappella',
+            'jersey': 'stadium anthems rock sports',
+            'mask': 'mysterious masquerade waltz',
+
+            // --- FOOD & DRINK ---
+            'espresso': 'fast jazz bebop energetic',
+            'red wine': 'romantic dinner jazz piano',
+            'beer glass': 'oktoberfest polka drinking songs',
+            'pizza': 'italian tarantella fun energetic',
+            'hotdog': 'baseball organ fanfare',
+            'ice cream': 'carnival carousel waltz',
+            'cheeseburger': 'classic american rock n roll',
+            'pineapple': 'tropical ukulele hawaiian',
+            'banana': 'minions upbeat comedy music',
+            'strawberry': 'sweet pop innocent melody',
+            'lemon': 'fresh sour upbeat pop',
+            'bread': 'warm acoustic bakery vibes',
+
+            // --- SPORTS & ACTIVITIES ---
+            'soccer ball': 'stadium anthem ole ole',
+            'basketball': 'hip hop boom bap sports',
+            'rugby ball': 'intense action rock stomps',
+            'tennis ball': 'fast paced rhythmic electronic',
+            'ping-pong ball': 'minimalist rhythmic percussion',
+            'barbell': 'heavy metal gym workout',
+            'ski': 'winter chill ambient snow',
+            'parachute': 'freefall wind soundscape exciting',
+            
+            // --- ARCHITECTURE & PLACES ---
+            'bookshop': 'quiet library classical background',
+            'library': 'dark academia classical violin',
+            'church': 'gospel choir organ spiritual',
+            'mosque': 'middle eastern oud spiritual',
+            'stupa': 'tibetan singing bowls meditation',
+            'castle': 'fantasy rpg soundtrack epic',
+            'prison': 'johnny cash folsom prison blues',
+            'cinema': 'hollywood blockbuster themes',
+            'lighthouse': 'lonely ambient sea siren',
+            'bridge': 'urban city pop jazz fusion',
+            'restaurant': 'bossa nova background music',
+
+            // --- HUMAN CONTEXT & ANALYSIS ---
+            // Professions & Roles
+            'groom': 'wedding romantic love song acoustic',
+            'academic gown': 'graduation pomp and circumstance celebratory',
+            'lab coat': 'medical drama suspense pulsing',
+            'stethoscope': 'heartbeat rhythm intense medical',
+            'scuba diver': 'underwater ambient deep sea breathing',
+            'oxygen mask': 'darth vader heavy breathing dark',
+            'snorkel': 'tropical island vacation upbeat',
+            'crash helmet': 'formula 1 racing high speed techno',
+            'football helmet': 'american football stadium rock anthems',
+            'soldier': 'military march disciplined drums',
+            'police officer': 'action movie chase sirens energetic',
+            
+            // Attire & Fashion Vibes
+            'bikini': 'summer hits beach party pop',
+            'maillot': 'poolside lounge chill house',
+            'swimming trunks': 'surf rock fun energetic',
+            'pajama': 'sleepy lullaby soft acoustic',
+            'diaper': 'baby mozart lullaby cute',
+            'wig': 'disco funk retro party 70s',
+            'mask': 'mystery phantom opera dramatic',
+            'gasmask': 'post apocalyptic dark industrial',
+            'ski mask': 'heist movie action suspense',
+            'shower cap': 'bathroom singing acapella fun',
+            'bonnet': 'period drama classical calm',
+            'bow tie': 'classy jazz evening formal',
+            'tie': 'office ambient work music focus',
+            'suit': 'sophisticated secret agent bond theme',
+            'trench coat': 'film noir detective jazz dark',
+            'jean': 'classic rock americana casual',
+            'miniskirt': 'pop diva upbeat dance fashion',
+            'cardigan': 'indie folk cozy coffee shop',
+            'sweatshirt': 'lo-fi hip hop study beats relaxing',
+            'kimono': 'traditional japanese koto elegant',
+            'sari': 'bollywood romantic strings traditional',
+            'abaya': 'middle eastern mystic ambient',
+            'cowboy hat': 'country western acoustic guitar',
+            'sombrero': 'mexican fiesta mariachi energetic',
+            'breastplate': 'medieval epic battle orchestral',
+            'shield': 'heroic cinematic trailer music',
+            'bulletproof vest': 'action tactical tension beats',
+
+            // Personal Items & Accessories
+            'crutch': 'sad emotional piano recovery',
+            'wheelchair': 'uplifting inspirational orchestral',
+            'barbershop': 'quartet vocal harmony vintage',
+            'hair spray': '80s glam rock hair metal',
+            'perfume': 'sensual r&b slow jam',
+            'lipstick': 'pop glam fashion runway',
+            'sunscreen': 'sunny reggae beach vibes',
+            'lotion': 'smooth soul relaxing spa',
+            'umbrella': 'rainy jazz piano cozy',
+            'wallet': 'money pink floyd cash sound',
+            'purse': 'uptown girl pop classic',
+            'backpack': 'adventure travel vlog upbeat',
+
+            // --- ABSTRACT & CONCEPTS (Retaining Original Core) ---
+            'mountain': 'epic cinematic soundtrack adventure music',
+            'sky': 'ambient electronic chillwave relaxing',
+            'sea': 'calm ocean sounds smooth jazz instrumental',
+            'beach': 'reggae summer pop feel good tropical',
+            'forest': 'meditation music nature sounds ethereal',
+            'sunset': 'lo-fi beats downtempo smooth reflection',
+            'flower': 'light classical peaceful instrumental acoustic',
+            'river': 'acoustic folk soothing background music gentle',
+            'tree': 'indie rock alternative mellow',
+            'grass': 'calm indie pop acoustic',
+            'fire': 'driving techno intense dark electronic industrial',
+            'sunlight': 'bright upbeat pop happy dance',
+            'car': 'fast pace driving music high energy rock',
+            'racing': 'aggressive metal workout music',
+            'bicycle': 'upbeat dance pop electronic running music',
+            'sport': 'motivational training music stadium anthems high energy',
+            'keyboard': 'synthwave 80s retro electronic',
+            'guitar': 'blues rock shred instrumental',
+            'airplane': 'traveling music upbeat world fusion',
+            'street': 'hip hop urban beats driving rhythm',
+            'stage': 'live concert rock anthems',
+            'desk': 'study music classical piano concentration',
+            'book': 'instrumental ambient jazz background',
+            'coffee': 'cozy jazz cafe lo-fi hip hop',
+            'food': 'upbeat cooking music latin jazz bossa nova',
+            'bed': 'sleep music gentle white noise',
+            'candle': 'relaxing spa music acoustic guitar',
+            'laptop': 'deep focus electronic music minimal techno',
+            'chair': 'easy listening mellow acoustic',
+            'window': 'reflective instrumental thoughtful',
+            'dog': 'playful ukulele happy folk music',
+            'cat': 'mellow indie acoustic music',
+            'urban': 'deep house chill electronic city pop',
+            'cityscape': 'synthwave dark ambient focus music',
+            'night': 'dark wave gothic electronic mystery',
+            'street light': 'lo-fi beats neon aesthetic drive',
+            'person': 'uplifting pop reflective ballad energetic dance',
+            'face': 'emotional piano solo background cinematic',
+            'portrait': 'indie folk acoustic soulful blues',
+            'man': 'driving rock strong male vocal',
+            'woman': 'soulful R&B female vocal empowering pop',
+            'house': 'warm folk songs singer-songwriter',
+            'kitchen': 'funky soul music upbeat vintage',
+            'television': '80s movie soundtracks nostalgic pop',
+            'computer': 'hacker chill electronic music synthwave',
+            'painting': 'abstract ambient soundscapes experimental',
+            'cup': 'smooth soul R&B slow jam',
+            'baby': 'lullabies soft piano gentle',
+            'label': 'experimental ambient soundscape',
+            'screen': 'deep focus electronic music',
+            'cloud': 'dream pop ethereal shoegaze',
+            'rain': 'sad piano acoustic melancholy',
+            'snow': 'christmas classic orchestra gentle',
+            'city': 'electronic dance music house pulse',
+            'party': 'high energy dance remixes club hits',
+            'workout': 'hard rock motivational rap',
+            'meditation': 'yoga zen spa sounds relaxing',
+            'reading': 'soft classical instrumental background',
+            'travel': 'world music ethnic fusion upbeat',
+            'office': 'minimalistic techno deep focus',
+            'flower pot': 'calm instrumental music',
+            'sunglasses': 'summer chill vibes yacht rock',
+            'camera': 'cinematic instrumental storytelling',
+            'instrument': 'classical chamber music solo piano',
+            'abstract': 'experimental sound art drone music'
+        };
+
+
+        // --- Utility Functions ---
+
+        /** Optimized: Resizes image to a small canvas (224x224) to speed up MobileNet prediction */
+        function resizeImageToCanvas(file, targetSize = 224) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        const canvas = document.createElement('canvas');
+                        canvas.width = targetSize;
+                        canvas.height = targetSize;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, targetSize, targetSize);
+                        resolve(canvas); // Resolve with the canvas element
+                    };
+                    img.onerror = (err) => reject(err);
+                    img.src = event.target.result;
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+        
+        /** * Optimized Fetch:
+         * 1. Lower retries to 1 (Faster fail-over).
+         * 2. Shorter delays.
+         */
+        async function exponentialBackoffFetch(url, options, maxRetries = 1) {
+            for (let attempt = 0; attempt <= maxRetries; attempt++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (response.ok) return response; 
+                } catch (error) {
+                    if (attempt === maxRetries) throw error;
+                    // Fast Retry: 500ms then 1000ms
+                    await new Promise(resolve => setTimeout(resolve, 500 * Math.pow(2, attempt)));
+                }
+            }
+            throw new Error(`Request failed after ${maxRetries} retries`);
+        }
+        
+        /** Pauses the currently playing track and hides the control bar. */
+        window.pauseCurrentTrack = function() {
+            const npBar = document.getElementById('now-playing-bar');
+            const cti = document.getElementById('current-track-info');
+            const pc = document.getElementById('pause-control');
+
+            if (currentlyPlayingAudio) {
+                currentlyPlayingAudio.pause();
+                currentlyPlayingAudio = null;
+            }
+            if (npBar) npBar.classList.add('hidden');
+            if (cti) cti.textContent = 'No track currently playing.';
+            if (pc) pc.classList.add('hidden');
+        }
+
+        /** Creates an HTML card for a music track. Includes auto-pause and central control logic. */
+        function createTrackCard(track) {
+            const artworkUrl = track.artworkUrl100 ? track.artworkUrl100.replace('100x100bb.jpg', '200x200bb.jpg') : 'https://placehold.co/200x200/374151/D1D5DB?text=No+Art';
+            
+            const card = document.createElement('div');
+            card.className = 'flex flex-col bg-gray-800 rounded-xl shadow-lg hover:shadow-purple-500/50 transition duration-300 overflow-hidden';
+
+            card.innerHTML = `
+                <div class="flex p-4">
+                    <img src="${artworkUrl}" alt="Album Artwork" class="w-20 h-20 rounded-lg object-cover flex-shrink-0 mr-4">
+                    <div class="flex-grow min-w-0">
+                        <p class="text-base font-bold text-white truncate" title="${track.trackName}">${track.trackName}</p>
+                        <p class="text-sm text-purple-400 font-medium truncate mt-0.5" title="${track.artistName}">${track.artistName}</p>
+                        <p class="text-xs text-gray-400 truncate mt-1" title="${track.collectionName}">${track.collectionName}</p>
+                    </div>
+                </div>
+
+                <div class="px-4 pb-4 pt-2 border-t border-gray-700">
+                    <span class="text-xs font-semibold text-gray-300">Genre:</span> 
+                    <span class="text-xs text-green-400">${track.primaryGenreName}</span>
+                </div>
+
+                <!-- Audio Preview (30-second clip) -->
+                ${track.previewUrl ? 
+                    `<div class="p-4 pt-0">
+                        <audio controls preload="none" class="w-full track-audio" data-track-name="${track.trackName}" data-artist-name="${track.artistName}">
+                            <source src="${track.previewUrl}" type="audio/mpeg">
+                            Your browser does support the audio element.
+                        </audio>
+                    </div>`
+                    : `<div class="p-4 pt-0 text-center text-red-400 text-sm">Preview Unavailable</div>`
+                }
+            `;
+            
+            // Auto-Pause & Central Control Logic
+            const audioElement = card.querySelector('.track-audio');
+            if (audioElement) {
+                audioElement.addEventListener('play', function(event) {
+                    const npBar = document.getElementById('now-playing-bar');
+                    const cti = document.getElementById('current-track-info');
+                    const pc = document.getElementById('pause-control');
+
+                    // 1. Pause previously playing track
+                    if (currentlyPlayingAudio && currentlyPlayingAudio !== event.target && !currentlyPlayingAudio.paused) {
+                        currentlyPlayingAudio.pause();
+                    }
+                    
+                    // 2. Set new currently playing track
+                    currentlyPlayingAudio = event.target;
+                    
+                    // 3. Update central control bar
+                    if (cti) cti.textContent = `${currentlyPlayingAudio.getAttribute('data-track-name')} by ${currentlyPlayingAudio.getAttribute('data-artist-name')}`;
+                    if (pc) pc.classList.remove('hidden');
+                    if (npBar) npBar.classList.remove('hidden');
+                });
+                
+                audioElement.addEventListener('pause', function(event) {
+                    const npBar = document.getElementById('now-playing-bar');
+                    const cti = document.getElementById('current-track-info');
+                    const pc = document.getElementById('pause-control');
+
+                    // 4. Update central control bar when paused from the card itself
+                    if (currentlyPlayingAudio === event.target) {
+                        if (npBar) npBar.classList.add('hidden');
+                        currentlyPlayingAudio = null;
+                        if (cti) cti.textContent = 'No track currently playing.';
+                        if (pc) pc.classList.add('hidden');
+                    }
+                });
+            }
+
+            return card;
+        }
+
+        // --- Core Fetching Logic (Refactored for Multi-Layer Fallback) ---
+
+        /** Fetches music from iTunes Search API and updates the UI. */
+        async function searchAndDisplay(query, source, applyFilter, retryLevel = 0, initialQuery = '') {
+            if (!query) return;
+
+            const isImageSearch = source.includes('AI');
+            initialQuery = initialQuery || query; // Store the original, complex query
+            
+            let countryCode = '';
+            
+            const selectedOption = genreSelect.options[genreSelect.selectedIndex];
+            countryCode = selectedOption.getAttribute('data-country') || '';
+            const genreLabel = selectedOption.textContent.split(' (')[0]; 
+            const isNonLyrical = selectedOption.value === 'nonlyrical';
+
+            // 1. Set Loading State
+            if (retryLevel === 0) {
+                 resultsContainer.innerHTML = '';
+                 pauseCurrentTrack(); 
+                 searchButton.disabled = true;
+                 recommendButton.disabled = true;
+            }
+            
+            let countryDisplay = countryCode ? `(Country Filter: ${countryCode})` : '(Global)';
+            if (isNonLyrical) countryDisplay = '(Viral Background Mode)';
+            
+            let retryMessage = retryLevel > 0 ? ` [RETRY ${retryLevel}]` : '';
+            let statusText = `Searching: "${query}"...`;
+            statusMessage.textContent = statusText;
+
+            // 2. Construct the API URL (iTunes Search API)
+            // PERFORMANCE: Reduced limit to 20 for faster rendering & cleaner grid
+            let apiUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=song&limit=20`;
+            if (countryCode && !isNonLyrical) { apiUrl += `&country=${countryCode}`; } 
+            
+            try {
+                // 3. Fetch data
+                const response = await exponentialBackoffFetch(apiUrl, { method: 'GET' });
+                const data = await response.json();
+
+                // 4. Process and display results
+                if (data.results && data.results.length > 0) {
+                    const resultsFragment = document.createDocumentFragment();
+                    data.results.forEach(track => {
+                        resultsFragment.appendChild(createTrackCard(track));
+                    });
+                    resultsContainer.appendChild(resultsFragment);
+                    
+                    let successText = `✅ Found ${data.results.length} tracks for "${query}".`;
+                    statusMessage.textContent = successText;
+
+                    // Restore UI state
+                    searchButton.disabled = false;
+                    recommendButton.disabled = isImageSearch && !model;
+                    return true; // Search succeeded
+
+                } else {
+                    // --- FALLBACK LOGIC ---
+                    
+                    if (isImageSearch && retryLevel < 2) {
+                        let newQuery = '';
+                        let newSource = source;
+                        
+                        // Determine the region prefix for fallbacks. Use empty string for Global.
+                        const regionPrefix = (genreLabel === 'All/Global') ? '' : genreLabel.toLowerCase();
+
+                        if (retryLevel === 0) {
+                            // Fallback 1: Simplify the complex LLM query to core genre + mood
+                            const coreKeywords = initialQuery.toLowerCase().split(' ').filter(k => 
+                                !k.includes('score') && !k.includes('80s') && !k.includes('90s') && !k.includes('soundtrack')
+                            ).slice(0, 3);
+                            
+                            if (isNonLyrical) {
+                                newQuery = `background instrumental trend`;
+                            } else if (genreLabel.includes('Indian Music')) {
+                                newQuery = `bollywood indian pop ${coreKeywords.join(' ')}`.trim();
+                            } else if (regionPrefix) {
+                                newQuery = `${regionPrefix} ${coreKeywords.join(' ')}`.trim();
+                            } else {
+                                newQuery = `${coreKeywords.join(' ')}`.trim(); 
+                            }
+                            
+                            newSource = 'Hybrid AI Fallback 1';
+                            return searchAndDisplay(newQuery, newSource, true, 1, initialQuery);
+
+                        } else if (retryLevel === 1) {
+                            // Fallback 2: Guaranteed search query
+                            if (isNonLyrical) {
+                                newQuery = `trending reels instrumental`;
+                            } else if (genreLabel.includes('Indian Music')) {
+                                newQuery = `indian pop music`; 
+                            } else if (regionPrefix) {
+                                newQuery = `${regionPrefix} chill instrumental`.trim();
+                            } else {
+                                newQuery = `pop hits instrumental`; 
+                            }
+                            
+                            newSource = 'Hybrid AI Fallback 2';
+                            return searchAndDisplay(newQuery, newSource, true, 2, initialQuery);
+                        }
+                    } 
+                    
+                    // If all retries failed or it was a text search failure:
+                    statusMessage.textContent = `😔 No tracks found matching "${initialQuery}".`;
+                    searchButton.disabled = false;
+                    recommendButton.disabled = isImageSearch && !model;
+                    return false;
+                }
+
+            } catch (error) {
+                console.error("Music fetch failed:", error);
+                statusMessage.textContent = `❌ API error. Try a different term.`;
+                searchButton.disabled = false;
+                recommendButton.disabled = isImageSearch && !model;
+                return false;
+            }
+        }
+        
+        // --- Gemini LLM Query Generation ---
+
+        /** Calls Gemini to generate a search query. */
+        async function getRefinedQueryFromGemini(keywords, region, userTaste) {
+            
+            const tasteKeywords = userTaste ? `User Taste: "${userTaste}"` : '';
+
+            // UPDATED PROMPT: Strictly enforces the viral instrumental list for Non-Lyrical mode
+            const systemPrompt = `Expert Social Media Manager for Indian Instagram Trends.
+            Input: Keywords: "${keywords}". Region: "${region}". ${tasteKeywords}.
+            Task: ONE viral search query (2-4 words).
+            
+            RULES:
+            1. **IF Region is "Non Lyrical":** YOU MUST VARY YOUR OUTPUT. Do not always pick the same song. Match the VIBE to one of these specific viral tracks:
+               - **Happy/Cute:** "Cute Song Instrumental", "Monkeys Spinning Monkeys", "Spongebob Music", "Happy Ukulele", "Funny Song Kevin MacLeod".
+               - **Cool/Attitude:** "Laxed Siren Beat", "Clash Dave Instrumental", "Polozhenie Instrumental", "Gangsta's Paradise Instrumental", "Tokyo Drift Instrumental".
+               - **Sad/Deep:** "Memories Maroon 5 Instrumental", "Get You The Moon Instrumental", "Sad Violin", "Emotional Piano", "Shiloh Dynasty Lofi".
+               - **Vibe/Aesthetic:** "Moments Instrumental", "Aesthetic Lofi", "Steven Universe Lofi", "Pure Imagination Lofi", "Gym Phonk".
+            
+            2. **Indian Context:** - Travel/Nature: "Amit Trivedi Journey", "Prateek Kuhad", "When Chai Met Toast".
+               - Party: "Diljit Dosanjh", "Badshah", "Karan Aujla".
+               - Sad: "Arijit Singh", "Mohit Chauhan".
+               - Love: "Shreya Ghoshal", "Sid Sriram".
+            
+            3. **Global:** "Weeknd", "Drake", "SZA", "Lofi Girl".
+            
+            Output ONLY the query string. NO quotes.`;
+            
+            const userQuery = `Generate query.`;
+
+            const payload = {
+                contents: [{ parts: [{ text: userQuery }] }],
+                systemInstruction: { parts: [{ text: systemPrompt }] },
+            };
+
+            const requestOptions = {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            };
+
+            const response = await exponentialBackoffFetch(geminiApiUrl, requestOptions);
+            const result = await response.json();
+            
+            const generatedText = result.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
+            return generatedText.replace(/[^a-zA-Z0-9\s]/g, '').trim();
+        }
+
+        // --- Image Recommendation Logic (Hybrid AI with Fast Fail-over) ---
+        const HUMAN_LABELS = ['person', 'face', 'portrait', 'man', 'woman', 'suit', 'groom', 'bride'];
+        const MOOD_KEYWORDS = ['happy', 'reflective', 'chill', 'energetic', 'sad', 'upbeat', 'mellow', 'hype'];
+        const GARBAGE_LABELS = ['cote', 'bell', 'analog', 'clock', 'stove', 'toilet', 'refrigerator', 'jersey', 't-shirt', 'ipod', 'polaroid camera', 'book jacket', 'cup', 'bottle', 'remote control', 'screen', 'monitor'];
+
+        // Helper to pick a random item from an array
+        function pickRandom(arr) {
+            return arr[Math.floor(Math.random() * arr.length)];
+        }
+
+        function getRandomSubset(arr, size) {
+            const shuffled = arr.slice(0);
+            let i = arr.length;
+            while (i--) {
+                const index = Math.floor(Math.random() * (i + 1));
+                [shuffled[i], shuffled[index]] = [shuffled[index], shuffled[i]];
+            }
+            return shuffled.slice(0, size);
+        }
+
+        async function recommendFromImage() {
+            if (!model) { statusMessage.textContent = "AI model not ready."; return; }
+            const file = imageInput.files[0];
+            if (!file) { statusMessage.textContent = "Please select an image first."; return; }
+            
+            let finalQuery;
+            const userTasteKeywords = tasteInput.value.trim();
+
+            statusMessage.textContent = "Fast Analysis... 🖼️";
+            searchButton.disabled = true;
+            recommendButton.disabled = true;
+
+            try {
+                // 1. Pre-process image to small canvas for Speed
+                const smallCanvas = await resizeImageToCanvas(file);
+
+                // 2. Local MobileNet Analysis (Now Instant)
+                const predictions = await model.classify(smallCanvas, 5); 
+                
+                if (predictions.length === 0) throw new Error("Local AI failed.");
+                
+                let keywords = new Set();
+                let primaryLabel = predictions[0].className.split(',')[0].toLowerCase().trim();
+                let isFaceOrPerson = false;
+
+                for (const prediction of predictions) {
+                    const rawLabel = prediction.className.split(',')[0].toLowerCase().trim();
+                    if (HUMAN_LABELS.includes(rawLabel)) isFaceOrPerson = true;
+
+                    const mappedKeyword = aiToMusicMap[rawLabel];
+                    if (mappedKeyword && !GARBAGE_LABELS.some(word => rawLabel.includes(word))) {
+                        mappedKeyword.split(' ').forEach(k => keywords.add(k));
+                    } else if (rawLabel.length < 20 && !GARBAGE_LABELS.some(word => rawLabel.includes(word))) {
+                        keywords.add(rawLabel);
+                    }
+                }
+                
+                if (keywords.has('sari') || keywords.has('sarong') || keywords.has('gown')) keywords.add('traditional indian');
+                
+                if (isFaceOrPerson && keywords.size < 4) {
+                    const randomMoods = getRandomSubset(MOOD_KEYWORDS, Math.floor(Math.random() * 2) + 3);
+                    randomMoods.forEach(mood => keywords.add(mood));
+                }
+
+                let inputKeywords = Array.from(keywords).join(' ');
+                
+                // 3. Gemini LLM with FASTER TIMEOUT (2.0s limit)
+                const selectedOption = genreSelect.options[genreSelect.selectedIndex];
+                const selectedRegionText = selectedOption.textContent;
+                const isIndia = selectedRegionText.includes("Indian");
+                const isNonLyrical = selectedOption.value === 'nonlyrical';
+
+                statusMessage.textContent = `Finding Trends... ✨`;
+                
+                // Construct a promise that rejects after 2.0 seconds
+                const timeoutPromise = new Promise((_, reject) => {
+                    setTimeout(() => reject(new Error("Gemini Timeout")), 2000);
+                });
+
+                try {
+                    // Race: Gemini vs 2.0s Timer
+                    const refinedQuery = await Promise.race([
+                        getRefinedQueryFromGemini(inputKeywords, selectedRegionText, userTasteKeywords),
+                        timeoutPromise
+                    ]);
+                    
+                    if (!refinedQuery || refinedQuery.length < 3) throw new Error("Empty Query");
+                    finalQuery = refinedQuery;
+                    
+                } catch (err) {
+                    // Fallback to Local AI immediately if Gemini is slow or fails
+                    console.warn("Gemini slow/failed, using Local AI:", err);
+                    
+                    if (isNonLyrical) {
+                        // ROBUST NON-LYRICAL FALLBACK LOGIC
+                        // Define buckets for variety
+                        const cuteTracks = ["Cute Song Instrumental", "Monkeys Spinning Monkeys", "Spongebob Music", "Happy Ukulele", "Funny Song Kevin MacLeod"];
+                        const coolTracks = ["Laxed Siren Beat", "Clash Dave Instrumental", "Tokyo Drift Instrumental", "Polozhenie Instrumental", "Gangsta's Paradise Instrumental"];
+                        const sadTracks = ["Memories Maroon 5 Instrumental", "Get You The Moon Instrumental", "Sad Violin", "Emotional Piano", "Shiloh Dynasty Lofi"];
+                        const vibeTracks = ["Moments Instrumental", "Aesthetic Lofi", "Steven Universe Lofi", "Pure Imagination Lofi", "Gym Phonk"];
+
+                        if (inputKeywords.includes('happy') || inputKeywords.includes('cute') || inputKeywords.includes('baby') || inputKeywords.includes('dog')) {
+                            finalQuery = pickRandom(cuteTracks);
+                        } else if (inputKeywords.includes('party') || inputKeywords.includes('cool') || inputKeywords.includes('sunglasses') || inputKeywords.includes('car')) {
+                            finalQuery = pickRandom(coolTracks);
+                        } else if (inputKeywords.includes('sad') || inputKeywords.includes('memories') || inputKeywords.includes('rain') || inputKeywords.includes('grey')) {
+                            finalQuery = pickRandom(sadTracks);
+                        } else if (inputKeywords.includes('gym') || inputKeywords.includes('fight') || inputKeywords.includes('sport')) {
+                            finalQuery = pickRandom(vibeTracks); // Gym phonk falls here
+                        } else {
+                            // CATCH-ALL: Randomly pick from ALL buckets to ensure variety even if detection is generic
+                            const allViral = [...cuteTracks, ...coolTracks, ...sadTracks, ...vibeTracks];
+                            finalQuery = pickRandom(allViral);
+                        }
+
+                    } else if (isIndia) {
+                        // SMART FALLBACK FOR INDIA
+                        if (isFaceOrPerson) {
+                            finalQuery = pickRandom(["Arijit Singh Best", "Armaan Malik Romantic", "Atif Aslam Hits"]);
+                        } else if (inputKeywords.includes('travel') || inputKeywords.includes('nature') || inputKeywords.includes('mountain')) {
+                            finalQuery = pickRandom(["Amit Trivedi Journey", "When Chai Met Toast", "Prateek Kuhad"]);
+                        } else if (inputKeywords.includes('party') || inputKeywords.includes('gym') || inputKeywords.includes('cool')) {
+                            finalQuery = pickRandom(["Diljit Dosanjh Party", "Badshah Dance", "Karan Aujla"]);
+                        } else if (inputKeywords.includes('traditional') || inputKeywords.includes('wedding')) {
+                             finalQuery = "Bollywood Wedding Hits";
+                        } else {
+                            finalQuery = "Trending Reels Hindi";
+                        }
+                    } else {
+                        // Global Fallback
+                        finalQuery = selectedRegionText.toLowerCase().split(' (')[0] + " " + (isFaceOrPerson ? "Pop Hits" : primaryLabel);
+                    }
+                }
+
+                // 4. Search
+                statusMessage.textContent = `Searching: "${finalQuery}"... 🔍`;
+                await searchAndDisplay(finalQuery, 'Hybrid AI', true, 0);
+
+            } catch (error) {
+                console.error("Analysis failed:", error);
+                statusMessage.textContent = `Analysis failed. Try again.`;
+                searchButton.disabled = false;
+                recommendButton.disabled = !model;
+            }
+        }
+
+        // --- Event Listeners and Init ---
+
+        searchButton.addEventListener('click', () => searchAndDisplay(searchInput.value.trim(), 'Text Search', true, 0));
+        searchInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') searchAndDisplay(searchInput.value.trim(), 'Text Search', true, 0);
+        });
+
+        imageInput.addEventListener('change', () => {
+            if (imageInput.files.length > 0) {
+                fileLabel.textContent = `Selected: ${imageInput.files[0].name}`;
+                if(model) recommendButton.disabled = false;
+            }
+        });
+
+        recommendButton.addEventListener('click', recommendFromImage);
+        
+        window.onload = () => {
+             loadModel(); // Load immediately but non-blocking
+             if (document.getElementById('keyword-screen')) switchScreen('keyword');
+        };
+
+    </script>
+</body>
+</html>
